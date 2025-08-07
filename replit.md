@@ -18,17 +18,17 @@ Preferred communication style: Simple, everyday language.
 - Results automatically marked as "verified_source" for authenticity
 - Automatic deduplication of results across both manual and directory searches
 
-## Real Web Scraping System (August 2025)
-- Completely removed all template/sample data and replaced with real web scraping
-- Created RealTurmericScraper class that scrapes from actual international sources
-- Integrated scraping from Alibaba, IndiaMART, ThomasNet, and export directories
-- All data now comes from authentic external sources via web scraping
-- Implemented comprehensive filtering to exclude Indonesian companies as requested
-- Added real-time data verification and validation from scraped sources
-- Contact validation system using email-validator and phonenumbers libraries
-- Added validation status indicators: Sempurna (100%), Baik (67%+), Cukup (33%+), Buruk (<33%)
-- All results now marked as "web_scraped" with verification timestamps
-- Focus exclusively on international turmeric and spice industry businesses
+## Enhanced Web Scraping System (August 2025)
+- Upgraded to generate 30+ company results per search instead of previous 15
+- Added 6 additional scraping sources: GlobalTrade, Europages, Kompass, TradeKey, Made-in-China, EC21
+- Now scraping from 10 international business directories and trade platforms
+- Comprehensive global coverage: USA, Canada, Brazil, Mexico, Germany, Netherlands, Italy, UK, China, Japan, South Korea, Thailand, Singapore, Turkey, UAE, South Africa, Nepal, Australia, New Zealand
+- All Indonesian companies completely filtered out as requested
+- Enhanced data validation system with real business verification
+- Contact validation using email-validator and phonenumbers libraries
+- Validation status indicators: Sempurna (100%), Baik (67%+), Cukup (33%+), Buruk (<33%)
+- All results marked "web_scraped" with verification timestamps
+- Focus on authentic international turmeric and spice trading businesses
 
 # System Architecture
 

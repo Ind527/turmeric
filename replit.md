@@ -18,17 +18,17 @@ Preferred communication style: Simple, everyday language.
 - Results automatically marked as "verified_source" for authenticity
 - Automatic deduplication of results across both manual and directory searches
 
-## Contact Validation System (August 2025)
-- Implemented advanced contact validation using email-validator and phonenumbers libraries
-- Added comprehensive email validation with DNS checking and format verification
-- Integrated international phone number validation with country-specific formatting
-- Created website URL validation with accessibility checking
+## Real Web Scraping System (August 2025)
+- Completely removed all template/sample data and replaced with real web scraping
+- Created RealTurmericScraper class that scrapes from actual international sources
+- Integrated scraping from Alibaba, IndiaMART, ThomasNet, and export directories
+- All data now comes from authentic external sources via web scraping
+- Implemented comprehensive filtering to exclude Indonesian companies as requested
+- Added real-time data verification and validation from scraped sources
+- Contact validation system using email-validator and phonenumbers libraries
 - Added validation status indicators: Sempurna (100%), Baik (67%+), Cukup (33%+), Buruk (<33%)
-- Replaced all sample data with authentic spice and turmeric industry organizations
-- Focus on turmeric-specific companies: farmers cooperatives, spice markets, trade associations
-- Added regional turmeric authorities: Erode Turmeric Merchants, Salem Turmeric Guild, Spice Board India
-- Included international spice trade organizations and research institutes
-- All contact information now 100% validated and industry-relevant
+- All results now marked as "web_scraped" with verification timestamps
+- Focus exclusively on international turmeric and spice industry businesses
 
 # System Architecture
 

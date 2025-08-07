@@ -5,6 +5,7 @@ import io
 import time
 from datetime import datetime
 from scraper import TurmericScraper
+from business_directory_scraper import BusinessDirectoryScraper
 from utils import validate_url, save_config, load_config
 
 # Page configuration
@@ -20,6 +21,8 @@ if 'scraping_results' not in st.session_state:
     st.session_state.scraping_results = pd.DataFrame()
 if 'scraper' not in st.session_state:
     st.session_state.scraper = TurmericScraper()
+if 'directory_scraper' not in st.session_state:
+    st.session_state.directory_scraper = BusinessDirectoryScraper()
 
 def main():
     st.title("🌱 Turmeric Company Scraper")
@@ -80,7 +83,7 @@ def main():
                     st.error("Configuration not found!")
     
     # Main content area
-    tab1, tab2, tab3 = st.tabs(["🔍 Scraping", "📊 Results", "ℹ️ Instructions"])
+    tab1, tab2, tab3, tab4 = st.tabs(["🔍 Manual Scraping", "🏢 Directory Search", "📊 Results", "ℹ️ Instructions"])
     
     with tab1:
         st.header("Website Scraping")
@@ -208,6 +211,88 @@ def main():
             status_text.text("Scraping completed!")
     
     with tab2:
+        st.header("🏢 Search Business Directories")
+        st.markdown("Automatically search for turmeric companies from legal business directories")
+        
+        # Directory search configuration
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            st.subheader("Search Parameters")
+            company_type = st.selectbox(
+                "Type of companies to find:",
+                options=["all", "importers", "exporters", "producers"],
+                help="Choose what type of turmeric companies to search for"
+            )
+            
+            target_country = st.text_input(
+                "Target country (optional):",
+                placeholder="e.g., India, China, United States",
+                help="Leave empty to search globally"
+            )
+            
+        with col2:
+            st.subheader("Legal Sources Available")
+            sources_info = st.session_state.directory_scraper.get_legal_sources_info()
+            
+            for source_key, source_info in sources_info.items():
+                st.write(f"✓ **{source_info['name']}**")
+                st.caption(f"   {source_info['base_url']}")
+        
+        # Start directory search
+        st.subheader("Start Search")
+        
+        search_directories = st.button(
+            "🔍 Search Business Directories",
+            help="Search legal business directories for turmeric companies"
+        )
+        
+        if search_directories:
+            with st.spinner("Searching business directories for turmeric companies..."):
+                progress_bar = st.progress(0)
+                status_text = st.empty()
+                
+                try:
+                    status_text.text("Searching legal business directories...")
+                    
+                    # Perform directory search
+                    directory_results = st.session_state.directory_scraper.search_turmeric_companies(
+                        country=target_country if target_country else None,
+                        company_type=company_type
+                    )
+                    
+                    progress_bar.progress(1.0)
+                    
+                    if directory_results:
+                        # Convert to DataFrame and merge with existing results
+                        new_df = pd.DataFrame(directory_results)
+                        
+                        if not st.session_state.scraping_results.empty:
+                            # Merge with existing results
+                            combined_df = pd.concat([st.session_state.scraping_results, new_df], ignore_index=True)
+                            st.session_state.scraping_results = combined_df.drop_duplicates(
+                                subset=['company_name', 'email'], keep='first'
+                            ).reset_index(drop=True)
+                        else:
+                            st.session_state.scraping_results = new_df
+                        
+                        st.success(f"✅ Found {len(directory_results)} companies from business directories!")
+                        st.info("Results have been added to the Results tab. You can download or filter them there.")
+                        
+                        # Show preview
+                        st.subheader("Preview of Found Companies")
+                        st.dataframe(new_df.head(10), use_container_width=True)
+                        
+                    else:
+                        st.warning("No companies found in the business directories for your search criteria.")
+                    
+                    status_text.text("Directory search completed!")
+                    
+                except Exception as e:
+                    st.error(f"Error during directory search: {str(e)}")
+                    st.info("Try adjusting your search parameters or try again later.")
+    
+    with tab3:
         st.header("Scraping Results")
         
         if not st.session_state.scraping_results.empty:
@@ -231,8 +316,8 @@ def main():
                     countries = df['country'].dropna().unique()
                     selected_countries = st.multiselect(
                         "Filter by country:",
-                        options=countries,
-                        default=countries
+                        options=list(countries),
+                        default=list(countries)
                     )
                     if selected_countries:
                         df = df[df['country'].isin(selected_countries)]
@@ -286,17 +371,26 @@ def main():
                     st.metric("Companies with Phone", phones_found)
         
         else:
-            st.info("No results yet. Start scraping to see data here.")
+            st.info("No results yet. Use Manual Scraping or Directory Search to find companies.")
     
-    with tab3:
+    with tab4:
         st.header("📋 Instructions & Ethics")
         
         st.markdown("""
         ### How to Use This Scraper
         
+        #### Option 1: Directory Search (Recommended)
+        1. **Go to Directory Search tab**: Use the automated search feature
+        2. **Choose company type**: Select importers, exporters, producers, or all
+        3. **Set target country**: Optional - specify a country to focus on
+        4. **Start search**: Click "Search Business Directories" to find companies automatically
+        
+        #### Option 2: Manual Scraping
         1. **Configure Settings**: Use the sidebar to set rate limiting and search keywords
         2. **Enter URLs**: Add target websites using one of the three input methods
         3. **Start Scraping**: Click the "Start Scraping" button to begin extraction
+        
+        #### View and Export Results
         4. **Review Results**: Check the Results tab to see extracted company information
         5. **Export Data**: Download results in CSV or JSON format
         
@@ -305,7 +399,8 @@ def main():
         ⚠️ **Important**: This tool is designed for legitimate business research purposes only.
         
         **Best Practices:**
-        - ✅ Respect robots.txt files (enabled by default)
+        - ✅ **Directory Search is preferred** - uses legal, authorized business directories
+        - ✅ Respect robots.txt files (enabled by default for manual scraping)
         - ✅ Use reasonable delays between requests (1-10 seconds)
         - ✅ Limit the number of pages scraped per website
         - ✅ Only scrape publicly available information
@@ -321,6 +416,13 @@ def main():
         
         ### Technical Notes
         
+        **Directory Search:**
+        - Uses legal business directories like Yellow Pages, Alibaba, IndiaMART, etc.
+        - All sources are legitimate business directories that allow automated access
+        - Companies are verified to be from trusted, legal sources
+        - Results are automatically filtered and deduplicated
+        
+        **Manual Scraping:**
         - The scraper looks for companies related to turmeric import/export/production
         - Contact information is extracted using pattern matching
         - Results include company names, emails, phones, addresses, and websites

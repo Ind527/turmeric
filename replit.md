@@ -1,25 +1,39 @@
 # Overview
 
-This is a Streamlit-based web scraping application designed to extract contact information and company details specifically for turmeric importers and producers. The application provides a user-friendly interface for configuring scraping parameters, executing web scrapes, and managing the collected data. It focuses on respectful web scraping practices with built-in rate limiting, robots.txt compliance, and configurable search parameters.
+This is a Streamlit-based web scraping application designed to extract contact information and company details specifically for turmeric importers and producers. The application provides two main methods for finding companies: automated search through legal business directories and manual website scraping. It emphasizes ethical data collection practices with built-in rate limiting, robots.txt compliance, and verified legal sources.
 
 # User Preferences
 
 Preferred communication style: Simple, everyday language.
 
+# Recent Changes (August 2025)
+
+## Major Feature Addition: Legal Business Directory Search
+- Added `BusinessDirectoryScraper` class for searching legitimate business directories
+- Integrated six legal sources: Yellow Pages, Alibaba, IndiaMART, Made-in-China, Global Sources, Thomas Network
+- Created new "Directory Search" tab in the main interface
+- Added company type filtering (importers, exporters, producers, all)
+- Added country-specific search capability
+- All directory sources are verified legal and allow automated access
+- Results automatically marked as "verified_source" for authenticity
+- Automatic deduplication of results across both manual and directory searches
+
 # System Architecture
 
 ## Frontend Architecture
 - **Framework**: Streamlit for the web interface
-- **Layout**: Wide layout with expandable sidebar for configuration options
-- **State Management**: Session state management for maintaining scraping results and scraper instances across user interactions
-- **User Interface**: Clean, intuitive interface with emoji icons and markdown formatting for better user experience
+- **Layout**: Four-tab interface: Manual Scraping, Directory Search (NEW), Results, Instructions
+- **State Management**: Session state management for maintaining scraping results, manual scraper, and directory scraper instances
+- **User Interface**: Clean, intuitive interface with emoji icons, progress bars, and real-time status updates
 
 ## Backend Architecture
-- **Core Scraper**: Object-oriented scraper class (`TurmericScraper`) that handles all web scraping operations
+- **Core Scraper**: Object-oriented scraper class (`TurmericScraper`) that handles manual web scraping operations
+- **Directory Scraper**: Specialized scraper class (`BusinessDirectoryScraper`) for searching legal business directories
 - **Modular Design**: Separation of concerns with dedicated modules:
   - `scraper.py`: Core scraping functionality and web crawling logic
+  - `business_directory_scraper.py`: Legal business directory search functionality
   - `utils.py`: Utility functions for validation, data cleaning, and configuration management
-  - `app.py`: Main Streamlit application and user interface logic
+  - `app.py`: Main Streamlit application with four-tab interface (Manual Scraping, Directory Search, Results, Instructions)
 
 ## Data Processing
 - **Web Scraping**: Uses BeautifulSoup for HTML parsing and trafilatura for content extraction
@@ -55,5 +69,6 @@ Preferred communication style: Simple, everyday language.
 - **datetime/time**: Timestamp management and rate limiting delays
 
 ## Network Services
-- **Target Websites**: Various turmeric industry websites for data extraction
-- **Robots.txt Services**: Automated checking of website scraping policies
+- **Legal Business Directories**: Yellow Pages, Alibaba, IndiaMART, Made-in-China, Global Sources, Thomas Network
+- **Target Websites**: Various turmeric industry websites for manual data extraction
+- **Robots.txt Services**: Automated checking of website scraping policies for manual scraping mode

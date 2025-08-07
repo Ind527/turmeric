@@ -24,7 +24,7 @@ class TurmericScraper:
         """Configure scraper settings"""
         self.delay = delay
         self.max_pages = max_pages
-        self.keywords = keywords or []
+        self.keywords = keywords if keywords is not None else []
         self.respect_robots = respect_robots
     
     def can_fetch(self, url: str) -> bool:
@@ -191,14 +191,17 @@ class TurmericScraper:
         
         for link in soup.find_all('a', href=True):
             href = link.get('href')
+            if not href:
+                continue
             link_text = link.get_text().lower()
             
             # Convert relative URLs to absolute
-            full_url = urljoin(base_url, href)
+            full_url = urljoin(base_url, str(href))
             
             # Check if link is relevant
+            href_str = str(href).lower()
             if any(keyword in link_text for keyword in relevant_link_keywords) or \
-               any(keyword in href.lower() for keyword in relevant_link_keywords):
+               any(keyword in href_str for keyword in relevant_link_keywords):
                 
                 # Ensure it's from the same domain
                 if urlparse(full_url).netloc == urlparse(base_url).netloc:

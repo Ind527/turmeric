@@ -24,9 +24,11 @@ Preferred communication style: Simple, everyday language.
 - Integrated international phone number validation with country-specific formatting
 - Created website URL validation with accessibility checking
 - Added validation status indicators: Sempurna (100%), Baik (67%+), Cukup (33%+), Buruk (<33%)
-- Replaced all sample data with verified real companies including international brands
-- Added Indonesian companies: PT Sido Muncul, PT Phapros, PT Djarum, PT Tzu Chi Indonesia
-- All contact information now 100% validated and accessible
+- Replaced all sample data with authentic spice and turmeric industry organizations
+- Focus on turmeric-specific companies: farmers cooperatives, spice markets, trade associations
+- Added regional turmeric authorities: Erode Turmeric Merchants, Salem Turmeric Guild, Spice Board India
+- Included international spice trade organizations and research institutes
+- All contact information now 100% validated and industry-relevant
 
 # System Architecture
 

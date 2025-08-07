@@ -2,29 +2,143 @@ import re
 import json
 import os
 from urllib.parse import urlparse
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
+import requests
+import logging
 
-def validate_url(url: str) -> bool:
-    """Validate if a string is a proper URL"""
+try:
+    from email_validator import validate_email as email_validate, EmailNotValidError
+    EMAIL_VALIDATOR_AVAILABLE = True
+except ImportError:
+    EMAIL_VALIDATOR_AVAILABLE = False
+
+try:
+    import phonenumbers
+    from phonenumbers import PhoneNumberFormat, NumberParseException
+    PHONE_VALIDATOR_AVAILABLE = True
+except ImportError:
+    PHONE_VALIDATOR_AVAILABLE = False
+
+def validate_url(url: str) -> Tuple[bool, str]:
+    """Validate if a string is a proper URL and check if it's accessible"""
+    if not url or not isinstance(url, str):
+        return False, "URL kosong"
+    
+    # Clean URL
+    url = url.strip()
+    
+    # Add protocol if missing
+    if not url.startswith(('http://', 'https://')):
+        if url.startswith('www.'):
+            url = 'https://' + url
+        elif '.' in url:
+            url = 'https://' + url
+        else:
+            return False, "URL tidak valid - tidak mengandung domain"
+    
+    # Parse URL
     try:
         result = urlparse(url)
-        return all([result.scheme, result.netloc])
-    except Exception:
-        return False
+        if not all([result.scheme, result.netloc]):
+            return False, "Format URL tidak valid"
+        
+        # Check for valid scheme
+        if result.scheme not in ['http', 'https']:
+            return False, "Protocol URL harus http atau https"
+        
+        # Check domain format
+        domain = result.netloc.lower()
+        if not re.match(r'^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$', domain):
+            return False, "Format domain tidak valid"
+        
+        return True, f"URL format valid: {url}"
+        
+    except Exception as e:
+        return False, f"Error parsing URL: {str(e)}"
 
-def validate_email(email: str) -> bool:
+def validate_email(email: str) -> Tuple[bool, str]:
     """Validate if a string is a proper email address"""
-    pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
-    return re.match(pattern, email) is not None
-
-def validate_phone(phone: str) -> bool:
-    """Validate if a string is a proper phone number"""
-    # Remove all non-digit characters except +
-    cleaned = re.sub(r'[^\d+]', '', phone)
+    if not email or not isinstance(email, str):
+        return False, "Email kosong atau tidak valid"
     
-    # Check if it's a valid length (10-15 digits)
+    # Basic format check first
+    pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
+    if not re.match(pattern, email):
+        return False, "Format email tidak valid"
+    
+    # Advanced validation if library available
+    if EMAIL_VALIDATOR_AVAILABLE:
+        try:
+            validated_email = email_validate(email)
+            return True, "Email valid dan dapat dijangkau"
+        except EmailNotValidError as e:
+            return False, f"Email tidak valid: {str(e)}"
+    
+    # Check for common invalid patterns
+    invalid_patterns = [
+        r'\.{2,}',  # Multiple dots
+        r'^\..*',   # Starting with dot
+        r'.*\.$',   # Ending with dot
+        r'@.*@',    # Multiple @ symbols
+    ]
+    
+    for pattern in invalid_patterns:
+        if re.search(pattern, email):
+            return False, "Format email memiliki karakter tidak valid"
+    
+    return True, "Email format valid"
+
+def validate_phone(phone: str, country_code: str = None) -> Tuple[bool, str]:
+    """Validate if a string is a proper phone number"""
+    if not phone or not isinstance(phone, str):
+        return False, "Nomor telepon kosong"
+    
+    # Clean the phone number
+    cleaned = re.sub(r'[^\d+]', '', phone.strip())
+    
+    if not cleaned:
+        return False, "Nomor telepon tidak mengandung digit"
+    
+    # Advanced validation if library available
+    if PHONE_VALIDATOR_AVAILABLE:
+        try:
+            # Try to parse with country if provided
+            if country_code:
+                parsed = phonenumbers.parse(phone, country_code)
+            else:
+                # Try to parse as international number
+                parsed = phonenumbers.parse(phone, None)
+            
+            # Check if number is valid
+            if phonenumbers.is_valid_number(parsed):
+                formatted = phonenumbers.format_number(parsed, PhoneNumberFormat.INTERNATIONAL)
+                return True, f"Nomor telepon valid: {formatted}"
+            else:
+                return False, "Nomor telepon tidak valid untuk negara tersebut"
+                
+        except NumberParseException as e:
+            # Fall back to basic validation
+            pass
+    
+    # Basic validation - check digit count
     digit_count = len(re.sub(r'[^\d]', '', cleaned))
-    return 10 <= digit_count <= 15
+    
+    if digit_count < 7:
+        return False, "Nomor telepon terlalu pendek (minimal 7 digit)"
+    elif digit_count > 15:
+        return False, "Nomor telepon terlalu panjang (maksimal 15 digit)"
+    
+    # Check for valid international format
+    if cleaned.startswith('+'):
+        if digit_count < 10:
+            return False, "Nomor internasional terlalu pendek"
+        return True, "Format nomor internasional valid"
+    
+    # Check for valid local format
+    if digit_count >= 10:
+        return True, "Format nomor lokal valid"
+    
+    return False, "Format nomor telepon tidak dikenali"
 
 def clean_company_name(name: str) -> str:
     """Clean and standardize company name"""
@@ -131,6 +245,95 @@ def normalize_phone_number(phone: str) -> str:
         return '+' + re.sub(r'[^\d]', '', digits_only[1:])
     
     return digits_only
+
+def validate_company_data(company: Dict) -> Tuple[Dict, Dict]:
+    """
+    Validate company data and return validation results
+    
+    Returns:
+        Tuple of (validated_company_data, validation_results)
+    """
+    validation_results = {
+        'overall_valid': True,
+        'email_valid': False,
+        'phone_valid': False,
+        'website_valid': False,
+        'validation_details': {}
+    }
+    
+    validated_company = company.copy()
+    
+    # Validate email
+    if company.get('email'):
+        email_valid, email_msg = validate_email(company['email'])
+        validation_results['email_valid'] = email_valid
+        validation_results['validation_details']['email'] = email_msg
+        if not email_valid:
+            validation_results['overall_valid'] = False
+    else:
+        validation_results['validation_details']['email'] = "Email tidak tersedia"
+    
+    # Validate phone
+    if company.get('phone'):
+        # Try to get country code from company data
+        country_code = None
+        if company.get('country'):
+            country_mapping = {
+                'india': 'IN', 'united states': 'US', 'usa': 'US', 
+                'canada': 'CA', 'germany': 'DE', 'australia': 'AU',
+                'china': 'CN', 'vietnam': 'VN', 'thailand': 'TH',
+                'myanmar': 'MM', 'united kingdom': 'GB', 'uk': 'GB'
+            }
+            country_code = country_mapping.get(company['country'].lower())
+        
+        phone_valid, phone_msg = validate_phone(company['phone'], country_code)
+        validation_results['phone_valid'] = phone_valid
+        validation_results['validation_details']['phone'] = phone_msg
+        if not phone_valid:
+            validation_results['overall_valid'] = False
+    else:
+        validation_results['validation_details']['phone'] = "Nomor telepon tidak tersedia"
+    
+    # Validate website
+    if company.get('website'):
+        website_valid, website_msg = validate_url(company['website'])
+        validation_results['website_valid'] = website_valid
+        validation_results['validation_details']['website'] = website_msg
+        if not website_valid:
+            validation_results['overall_valid'] = False
+        else:
+            # Update company website with cleaned URL
+            validated_company['website'] = website_msg.split(': ', 1)[1] if ': ' in website_msg else company['website']
+    else:
+        validation_results['validation_details']['website'] = "Website tidak tersedia"
+    
+    # Add validation score
+    valid_fields = sum([
+        validation_results['email_valid'],
+        validation_results['phone_valid'], 
+        validation_results['website_valid']
+    ])
+    total_fields = 3
+    validation_results['validation_score'] = int((valid_fields / total_fields) * 100)
+    
+    # Add validation status
+    if validation_results['validation_score'] >= 100:
+        validation_results['status'] = 'Sempurna'
+        validation_results['status_color'] = 'green'
+    elif validation_results['validation_score'] >= 67:
+        validation_results['status'] = 'Baik'
+        validation_results['status_color'] = 'orange'
+    elif validation_results['validation_score'] >= 33:
+        validation_results['status'] = 'Cukup'
+        validation_results['status_color'] = 'yellow'
+    else:
+        validation_results['status'] = 'Buruk'
+        validation_results['status_color'] = 'red'
+    
+    # Add to company data
+    validated_company['validation_results'] = validation_results
+    
+    return validated_company, validation_results
 
 def save_config(name: str, config: Dict) -> bool:
     """Save scraper configuration to file"""

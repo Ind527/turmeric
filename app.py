@@ -6,7 +6,7 @@ import time
 from datetime import datetime
 from scraper import TurmericScraper
 from business_directory_scraper import BusinessDirectoryScraper
-from utils import validate_url, save_config, load_config
+from utils import validate_url, save_config, load_config, validate_company_data
 
 # Page configuration
 st.set_page_config(
@@ -264,8 +264,14 @@ def main():
                     progress_bar.progress(1.0)
                     
                     if directory_results:
+                        # Validate company data
+                        validated_results = []
+                        for company in directory_results:
+                            validated_company, validation_results = validate_company_data(company)
+                            validated_results.append(validated_company)
+                        
                         # Convert to DataFrame and merge with existing results
-                        new_df = pd.DataFrame(directory_results)
+                        new_df = pd.DataFrame(validated_results)
                         
                         if not st.session_state.scraping_results.empty:
                             # Merge with existing results
@@ -279,9 +285,14 @@ def main():
                         st.success(f"✅ Found {len(directory_results)} companies from business directories!")
                         st.info("Results have been added to the Results tab. You can download or filter them there.")
                         
-                        # Show preview
+                        # Show preview with validation status
                         st.subheader("Preview of Found Companies")
-                        st.dataframe(new_df.head(10), use_container_width=True)
+                        preview_df = new_df.copy()
+                        if 'validation_results' in preview_df.columns:
+                            preview_df['Status Validasi'] = preview_df['validation_results'].apply(
+                                lambda x: f"{x['status']} ({x['validation_score']}%)" if isinstance(x, dict) else 'Tidak tervalidasi'
+                            )
+                        st.dataframe(preview_df.head(10), use_container_width=True)
                         
                     else:
                         st.warning("No companies found in the business directories for your search criteria.")
@@ -299,8 +310,8 @@ def main():
             df = st.session_state.scraping_results
             
             # Filtering options
-            st.subheader("Filter Results")
-            col1, col2 = st.columns(2)
+            st.subheader("🔍 Filter Results")
+            col1, col2, col3 = st.columns(3)
             
             with col1:
                 if 'company_name' in df.columns:
@@ -322,9 +333,112 @@ def main():
                     if selected_countries:
                         df = df[df['country'].isin(selected_countries)]
             
+            with col3:
+                # Contact validation filter
+                validation_filter = st.selectbox(
+                    "Filter by contact validity:",
+                    options=["All", "Valid contacts only", "Invalid contacts only", "Excellent (100%)", "Good (67%+)", "Fair (33%+)", "Poor (<33%)"],
+                    help="Filter companies based on contact validation status"
+                )
+                
+                if validation_filter != "All" and 'validation_results' in df.columns:
+                    if validation_filter == "Valid contacts only":
+                        df = df[df['validation_results'].apply(
+                            lambda x: x.get('overall_valid', False) if isinstance(x, dict) else False
+                        )]
+                    elif validation_filter == "Invalid contacts only":
+                        df = df[df['validation_results'].apply(
+                            lambda x: not x.get('overall_valid', True) if isinstance(x, dict) else True
+                        )]
+                    elif validation_filter == "Excellent (100%)":
+                        df = df[df['validation_results'].apply(
+                            lambda x: x.get('validation_score', 0) == 100 if isinstance(x, dict) else False
+                        )]
+                    elif validation_filter == "Good (67%+)":
+                        df = df[df['validation_results'].apply(
+                            lambda x: x.get('validation_score', 0) >= 67 if isinstance(x, dict) else False
+                        )]
+                    elif validation_filter == "Fair (33%+)":
+                        df = df[df['validation_results'].apply(
+                            lambda x: x.get('validation_score', 0) >= 33 if isinstance(x, dict) else False
+                        )]
+                    elif validation_filter == "Poor (<33%)":
+                        df = df[df['validation_results'].apply(
+                            lambda x: x.get('validation_score', 0) < 33 if isinstance(x, dict) else True
+                        )]
+            
+            # Prepare display dataframe with validation status
+            display_df = df.copy()
+            
+            # Add validation columns for better display
+            if 'validation_results' in display_df.columns:
+                # Add validation status column
+                display_df['Status Validasi'] = display_df['validation_results'].apply(
+                    lambda x: f"{x['status']} ({x['validation_score']}%)" if isinstance(x, dict) else 'Tidak tervalidasi'
+                )
+                
+                # Add individual validation columns
+                display_df['Email Valid'] = display_df['validation_results'].apply(
+                    lambda x: '✅' if x.get('email_valid', False) else '❌' if isinstance(x, dict) else '?'
+                )
+                display_df['Phone Valid'] = display_df['validation_results'].apply(
+                    lambda x: '✅' if x.get('phone_valid', False) else '❌' if isinstance(x, dict) else '?'
+                )
+                display_df['Website Valid'] = display_df['validation_results'].apply(
+                    lambda x: '✅' if x.get('website_valid', False) else '❌' if isinstance(x, dict) else '?'
+                )
+                
+                # Remove the complex validation_results column for display
+                display_cols = [col for col in display_df.columns if col != 'validation_results']
+                display_df = display_df[display_cols]
+                
+                # Reorder columns to show validation info prominently
+                priority_cols = ['company_name', 'email', 'phone', 'website', 'country', 'Status Validasi', 'Email Valid', 'Phone Valid', 'Website Valid']
+                other_cols = [col for col in display_df.columns if col not in priority_cols]
+                final_cols = [col for col in priority_cols if col in display_df.columns] + other_cols
+                display_df = display_df[final_cols]
+            
             # Display results
-            st.subheader(f"Results ({len(df)} companies)")
-            st.dataframe(df, use_container_width=True)
+            st.subheader(f"📊 Results ({len(df)} companies)")
+            if not display_df.empty:
+                # Show validation summary
+                if 'Status Validasi' in display_df.columns:
+                    valid_count = display_df[display_df['Email Valid'] == '✅'].shape[0]
+                    total_count = len(display_df)
+                    st.info(f"📈 Contact Validation Summary: {valid_count}/{total_count} companies have valid email addresses")
+                
+                st.dataframe(display_df, use_container_width=True)
+                
+                # Show detailed validation info in expander
+                if 'validation_results' in df.columns:
+                    with st.expander("📋 Detailed Validation Information"):
+                        for idx, row in df.head(5).iterrows():
+                            if isinstance(row.get('validation_results'), dict):
+                                val_results = row['validation_results']
+                                st.markdown(f"**{row.get('company_name', 'Unknown Company')}**")
+                                col1, col2, col3 = st.columns(3)
+                                
+                                with col1:
+                                    email_status = "✅ Valid" if val_results.get('email_valid') else "❌ Invalid"
+                                    st.write(f"Email: {email_status}")
+                                    if 'validation_details' in val_results and 'email' in val_results['validation_details']:
+                                        st.caption(val_results['validation_details']['email'])
+                                
+                                with col2:
+                                    phone_status = "✅ Valid" if val_results.get('phone_valid') else "❌ Invalid"
+                                    st.write(f"Phone: {phone_status}")
+                                    if 'validation_details' in val_results and 'phone' in val_results['validation_details']:
+                                        st.caption(val_results['validation_details']['phone'])
+                                
+                                with col3:
+                                    website_status = "✅ Valid" if val_results.get('website_valid') else "❌ Invalid"
+                                    st.write(f"Website: {website_status}")
+                                    if 'validation_details' in val_results and 'website' in val_results['validation_details']:
+                                        st.caption(val_results['validation_details']['website'])
+                                
+                                st.markdown("---")
+            else:
+                st.warning("No companies match the selected filters.")
             
             # Export options
             st.subheader("Export Data")
